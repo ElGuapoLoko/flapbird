@@ -1,0 +1,69 @@
+# Deploy the game to GitHub Pages as a static site.
+# ------------------------------------------------------------------
+# The Flappy Bird game is fully client-side (Canvas + Web Audio +
+# localStorage), so it exports to plain HTML/JS/CSS and hosts for free
+# on GitHub Pages — no server, no database, no external services.
+#
+# Triggered on every push to `main`. Also runnable manually from the
+# Actions tab ("Run workflow").
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# GitHub Pages needs these to publish.
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Only one deployment at a time; new pushes cancel the previous run.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build static export
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Lint
+        run: bun run lint
+
+      # DEPLOY_TARGET=pages switches next.config.ts to `output: "export"`
+      # and derives `basePath` from GITHUB_REPOSITORY so assets resolve
+      # under https://<user>.github.io/<repo>/.
+      - name: Build static export
+        env:
+          DEPLOY_TARGET: pages
+        run: bun run build:pages
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./out
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
